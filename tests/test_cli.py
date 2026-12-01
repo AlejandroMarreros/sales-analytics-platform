@@ -145,3 +145,40 @@ def test_cli_export_accepts_normal_path(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert output.exists()
+
+
+def test_analyze_with_period_yoy(tmp_path):
+    from typer.testing import CliRunner
+    from ml_platform.cli import app
+
+    csv = tmp_path / "ventas.csv"
+    csv.write_text(
+        "fecha,ventas,costos\n"
+        "2025-01-10,100,50\n"
+        "2026-01-10,200,80\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    result = runner.invoke(app, ["analyze", str(csv), "--period", "yoy"])
+    assert result.exit_code == 0
+    assert "Ventas totales: 300.00" in result.stdout
+
+
+def test_analyze_with_period_range(tmp_path):
+    from typer.testing import CliRunner
+    from ml_platform.cli import app
+
+    csv = tmp_path / "ventas.csv"
+    csv.write_text(
+        "fecha,ventas,costos\n"
+        "2026-01-10,100,50\n"
+        "2026-02-10,200,80\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        ["analyze", str(csv), "--period", "range", "--start", "2026-01-01", "--end", "2026-01-31"],
+    )
+    assert result.exit_code == 0
+    assert "Ventas totales: 100.00" in result.stdout

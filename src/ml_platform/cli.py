@@ -3,6 +3,14 @@ from pathlib import Path
 import pandas as pd
 import typer
 
+from ml_platform.analysis.aggregations import aggregate_by_date
+from ml_platform.analysis.periods import (
+    filter_last_month,
+    filter_last_n_months,
+    filter_mom,
+    filter_range,
+    filter_yoy,
+)
 from ml_platform.ingestion.reader_factory import ReaderFactory
 from ml_platform.preprocessing.cleaning.cleaner import Cleaner
 from ml_platform.preprocessing.column_detection.detector import ColumnDetector
@@ -43,6 +51,24 @@ def _load_and_prepare(path: Path) -> pd.DataFrame:
     return cleaned.dataframe
 
 
+def _apply_period(dataframe: pd.DataFrame, period: str, n: int, start, end) -> pd.DataFrame:
+    if period == "all":
+        return dataframe
+    if period == "last_month":
+        return filter_last_month(dataframe)
+    if period == "last_n_months":
+        return filter_last_n_months(dataframe, n)
+    if period == "yoy":
+        return filter_yoy(dataframe)
+    if period == "mom":
+        return filter_mom(dataframe)
+    if period == "range":
+        if start is None or end is None:
+            raise typer.BadParameter("--start y --end son obligatorios con --period range")
+        return filter_range(dataframe, start, end)
+    raise typer.BadParameter(f"Periodo no soportado: {period}")
+
+
 @app.command()
 def ingest(path: Path) -> None:
     """Lee un archivo y muestra las columnas detectadas."""
@@ -62,9 +88,22 @@ def ingest(path: Path) -> None:
 
 
 @app.command()
-def analyze(path: Path) -> None:
-    """Calcula métricas básicas: ventas, costos, utilidad y margen."""
+def analyze(
+    path: Path,
+    period: str = typer.Option(
+        "all",
+        "--period",
+        "-p",
+        help="all | last_month | last_n_months | yoy | mom | range",
+    ),
+    n: int = typer.Option(3, "--n", help="Meses hacia atrás para last_n_months"),
+    start: str | None = typer.Option(None, "--start", help="Inicio (YYYY-MM-DD) para range"),
+    end: str | None = typer.Option(None, "--end", help="Fin (YYYY-MM-DD) para range"),
+    freq: str = typer.Option("ME", "--freq", help="Frecuencia de agregación (D, ME, YE)"),
+) -> None:
+    """Calcula métricas con filtro de periodo opcional y agregación por fecha."""
     dataframe = _load_and_prepare(path)
+    dataframe = _apply_period(dataframe, period, n, start, end)
 
     if "ventas" not in dataframe.columns:
         typer.echo("No se detectó la columna 'ventas'. No se puede analizar.")
@@ -78,11 +117,18 @@ def analyze(path: Path) -> None:
     margen = (utilidad / total_ventas * 100) if total_ventas else 0.0
 
     typer.echo(f"Archivo: {path}")
+    typer.echo(f"Periodo: {period}")
     typer.echo(f"Filas analizadas: {len(dataframe)}")
     typer.echo(f"Ventas totales: {total_ventas:,.2f}")
     typer.echo(f"Costos totales: {total_costos:,.2f}")
     typer.echo(f"Utilidad: {utilidad:,.2f}")
     typer.echo(f"Margen: {margen:.2f}%")
+
+    if "fecha" in dataframe.columns and freq:
+        agg = aggregate_by_date(dataframe, freq=freq)
+        typer.echo("")
+        typer.echo("Agregación por fecha:")
+        typer.echo(agg.to_string(index=False))
 
 
 @app.command()

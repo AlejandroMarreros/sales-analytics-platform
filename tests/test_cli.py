@@ -182,3 +182,36 @@ def test_analyze_with_period_range(tmp_path):
     )
     assert result.exit_code == 0
     assert "Ventas totales: 100.00" in result.stdout
+
+
+def test_advanced_cli_reports_hhi_and_pareto(tmp_path):
+    from typer.testing import CliRunner
+    from ml_platform.cli import app
+
+    csv = tmp_path / "ventas.csv"
+    csv.write_text(
+        "fecha,cliente,ventas,costos\n"
+        "2026-01-10,A,100,50\n"
+        "2026-01-11,A,100,50\n"
+        "2026-01-12,B,50,20\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    result = runner.invoke(app, ["advanced", str(csv), "--dim", "cliente"])
+    assert result.exit_code == 0
+    assert "HHI:" in result.stdout
+    assert "A" in result.stdout
+
+
+def test_advanced_cli_fails_on_missing_dim(tmp_path):
+    from typer.testing import CliRunner
+    from ml_platform.cli import app
+
+    csv = tmp_path / "ventas.csv"
+    csv.write_text(
+        "fecha,ventas\n2026-01-10,100\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    result = runner.invoke(app, ["advanced", str(csv), "--dim", "cliente"])
+    assert result.exit_code == 1

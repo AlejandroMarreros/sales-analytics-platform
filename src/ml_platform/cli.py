@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 import typer
 
+from ml_platform.analysis.advanced import hhi, pareto
 from ml_platform.analysis.aggregations import aggregate_by_date
 from ml_platform.analysis.periods import (
     filter_last_month,
@@ -162,6 +163,40 @@ def export(
         raise typer.Exit(code=1)
 
     typer.echo(f"Exportado: {output} ({len(dataframe)} filas, formato {fmt})")
+
+
+@app.command()
+def advanced(
+    path: Path,
+    dim: str = typer.Option(..., "--dim", "-d", help="Columna de dimensión (cliente, producto...)"),
+    value: str = typer.Option("ventas", "--value", "-v", help="Columna de valor"),
+) -> None:
+    """Análisis de concentración: Pareto (80/20) e índice HHI."""
+    dataframe = _load_and_prepare(path)
+
+    if dim not in dataframe.columns:
+        typer.echo(f"No existe la columna {dim!r}.")
+        raise typer.Exit(code=1)
+    if value not in dataframe.columns:
+        typer.echo(f"No existe la columna {value!r}.")
+        raise typer.Exit(code=1)
+
+    table = pareto(dataframe, dim_col=dim, value_col=value)
+    index = hhi(dataframe, dim_col=dim, value_col=value)
+
+    typer.echo(f"Archivo: {path}")
+    typer.echo(f"Dimensión: {dim} | Valor: {value}")
+    typer.echo(f"HHI: {index:.2f} ({_hhi_label(index)})")
+    typer.echo("")
+    typer.echo(table.to_string(index=False))
+
+
+def _hhi_label(index: float) -> str:
+    if index < 1500:
+        return "competitivo"
+    if index < 2500:
+        return "moderadamente concentrado"
+    return "altamente concentrado"
 
 
 if __name__ == "__main__":
